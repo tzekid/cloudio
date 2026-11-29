@@ -1,37 +1,56 @@
 # Cloudio
 
-Cloudio is a self-hosted control plane for one VPS and one operator, written
-in Zig. It is a single executable with a server-rendered web UI and a small
-host CLI. State lives in SQLite.
+Cloudio is a self-hosted control plane for one Linux VPS and one operator,
+written in Zig. One executable reconciles Cloudflare DNS, Caddy routes,
+Hostinger machines, local Docker containers, listening sockets, and `nob.zig`
+projects into a server-rendered web UI backed by SQLite, with an audit trail
+of every change.
 
-It manages Caddy routes, Cloudflare DNS records, Hostinger VPS lifecycle,
-local Docker containers, Cloudflare Browser Run renders, and project
-lifecycles through the `nob.zig` protocol, with an audit trail of every
-change. It is not a generic cloud abstraction, a remote Docker manager, or a
-replacement for Caddy, systemd, or provider consoles.
+![Cloudio dashboard showing all five observation sources current, four healthy reconciled hosts, and one DNS-only host diagnosed with a missing local route](docs/images/dashboard.webp)
 
-## Run it
+[How a route change works](#how-a-route-change-works) ·
+[Pages](#pages) ·
+[Safety model](#safety-model) ·
+[What it is not](#what-it-is-not) ·
+[Run it](#run-it) ·
+[Configuration](#configuration) ·
+[Host CLI](#host-cli) ·
+[Operations](#operations) ·
+[Development](#development)
 
-Use the Zig version pinned in `.zigversion` and system SQLite.
+## How a route change works
 
-```sh
-git submodule update --init --recursive
-zig build --system zig-pkg
-./zig-out/bin/cloudio init
-./zig-out/bin/cloudio doctor
+Cloudio never overwrites your root `Caddyfile`. It owns one imported fragment
+(for example `/etc/caddy/conf.d/cloudio.caddy`) and refuses writes unless its
+last observation of that file still matches disk:
 
-CLOUDIO_AUTH_ORIGIN=http://localhost:9331 \
-CLOUDIO_AUTH_RP_ID=localhost \
-  ./zig-out/bin/cloudio serve --port 9331
+```text
+observe disk & runtime ──▶ preview diff ──▶ validate candidate ──▶ atomic replace & reload ──▶ verify runtime
+                                                                                                     │
+                                                    failure at reload, verify, or write ◀────────────┘
+                                                                    │
+                                                                    ▼
+                                                restore previous fragment & reload + audit error
 ```
 
-For the first login, print a one-use enrollment URL and register a passkey:
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/images/routes-preview.webp" alt="Cloudio Routes page showing a pending upstream change for app.example.com and the expanded generated Caddy fragment before apply"><br><sub><strong>Preview before apply:</strong> desired vs. observed upstreams and the exact generated Caddy fragment.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/audit-recovery.webp" alt="Cloudio Audit log recording an earlier successful apply, a route edit, and a failed runtime verification with CaddyVerificationFailed detail"><br><sub><strong>Verified recovery in the audit trail:</strong> a failed runtime verification (<code>CaddyVerificationFailed</code>) restores the last working fragment and logs the mutation with its idempotency key.</sub></td>
+</tr>
+</table>
 
-```sh
-./zig-out/bin/cloudio auth bootstrap --ttl 10m
-```
+<details>
+<summary>Responsive mobile UI (390 px viewport)</summary>
 
-Production must use its exact HTTPS origin and relying-party ID.
+<p align="center">
+  <img src="docs/images/mobile.webp" width="360" alt="Cloudio Routes page on a 390 px mobile screen showing managed fragment health and the route form">
+</p>
+
+</details>
+
+*Screenshots captured from a disposable local Cloudio instance running against
+the repository's deterministic provider fixtures (`tests/fixtures/`).*
 
 ## Pages
 
@@ -85,6 +104,40 @@ cloudio auth reset --backup .cloudio/backups/before-auth-reset.db --confirm
 
 Reset verifies a new online backup before revoking credentials and sessions.
 See [docs/passkey-operations.md](docs/passkey-operations.md).
+
+## What it is not
+
+- **One Linux VPS and one operator.** There is no multi-host clustering,
+  multi-tenant RBAC, or hosted control plane.
+- **Not a replacement for Caddy, systemd, or provider consoles.** You keep
+  ownership of your root `Caddyfile`, system units, and provider accounts;
+  Cloudio stays inside the narrow boundary it can observe and safely mutate.
+- **Not a remote Docker manager or CI runner.** Docker actions cover observed
+  local containers only (no image builds, Compose editing, `exec`, or remote
+  daemons).
+
+## Run it
+
+Use Linux, the Zig version pinned in `.zigversion`, and system SQLite.
+
+```sh
+git submodule update --init --recursive
+zig build --system zig-pkg
+./zig-out/bin/cloudio init
+./zig-out/bin/cloudio doctor
+
+CLOUDIO_AUTH_ORIGIN=http://localhost:9331 \
+CLOUDIO_AUTH_RP_ID=localhost \
+  ./zig-out/bin/cloudio serve --port 9331
+```
+
+For the first login, print a one-use enrollment URL and register a passkey:
+
+```sh
+./zig-out/bin/cloudio auth bootstrap --ttl 10m
+```
+
+Production must use its exact HTTPS origin and relying-party ID.
 
 ## Configuration
 
