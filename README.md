@@ -36,7 +36,7 @@ observe disk & runtime ──▶ preview diff ──▶ validate candidate ─�
 <table>
 <tr>
 <td width="50%" valign="top"><img src="docs/images/routes-preview.webp" alt="Cloudio Routes page showing a pending upstream change for app.example.com and the expanded generated Caddy fragment before apply"><br><sub><strong>Preview before apply:</strong> desired vs. observed upstreams and the exact generated Caddy fragment.</sub></td>
-<td width="50%" valign="top"><img src="docs/images/audit-recovery.webp" alt="Cloudio Audit log recording an earlier successful apply, a route edit, and a failed runtime verification with CaddyVerificationFailed detail"><br><sub><strong>Verified recovery in the audit trail:</strong> a failed runtime verification (<code>CaddyVerificationFailed</code>) restores the last working fragment and logs the mutation with its idempotency key.</sub></td>
+<td width="50%" valign="top"><img src="docs/images/audit-recovery.webp" alt="Cloudio Audit log recording an earlier successful apply, a route edit, and a failed runtime verification with CaddyVerificationFailed detail"><br><sub><strong>Audit log on verification failure:</strong> records the earlier apply, the route edit, and the <code>CaddyVerificationFailed</code> error with its idempotency key; <a href="src/app/caddy_desired.zig#L291-L298"><code>caddy_desired.zig</code></a> restores the previous working fragment.</sub></td>
 </tr>
 </table>
 
